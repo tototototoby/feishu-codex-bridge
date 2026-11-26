@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadProjectConfig, officeRoot, safeAssistantSegment, toolPath } from '../settings.mjs';
+import { DEFAULT_CHAT_MODEL, DEFAULT_CHAT_REASONING_EFFORT, loadProjectConfig, officeRoot, safeAssistantSegment, toolPath } from '../settings.mjs';
 
 const MODULE_DIR = dirname(fileURLToPath(import.meta.url));
 export const OFFICE_SOURCE_ROOT = MODULE_DIR;
@@ -66,7 +66,10 @@ export function listOfficeAssistants() {
 }
 
 export function expectedAssistantPaths(key) {
-  const spec = definitionFor(key);
+  return assistantPaths(definitionFor(key));
+}
+
+function assistantPaths(spec) {
   const assistantDir = join(officeRoot(), spec.directory);
   const bridgeHome = join(assistantDir, 'bridge');
   return Object.freeze({
@@ -80,8 +83,8 @@ export function expectedAssistantPaths(key) {
     identityVerificationMethod: spec.definition.identityVerificationMethod || 'oauth-enterprise-email',
     expectedUserUnionId: spec.definition.expectedUserUnionId || null,
     visibility: spec.definition.visibility && typeof spec.definition.visibility === 'object' ? spec.definition.visibility : null,
-    model: spec.definition.model || 'gpt-6.1-sol',
-    reasoningEffort: spec.definition.reasoningEffort || 'high',
+    model: spec.definition.model || DEFAULT_CHAT_MODEL,
+    reasoningEffort: spec.definition.reasoningEffort || DEFAULT_CHAT_REASONING_EFFORT,
     messageReply: spec.definition.messageReply || null,
     notifyCompletion: spec.definition.notifyCompletion !== false,
     assistantDir,
@@ -130,12 +133,12 @@ function identityIsReady(config, paths) {
     emailMatches(config.verifiedEnterpriseEmail, paths.intendedUserEmail) &&
     typeof config.allowedOpenId === 'string' && OPEN_ID_RE.test(config.allowedOpenId) &&
     typeof config.codexBinaryPath === 'string' && isAbsolute(config.codexBinaryPath) && /^codex(?:\.exe|\.cmd)?$/i.test(basename(config.codexBinaryPath)) &&
-    config.tenant === 'feishu' && config.allowGroupMessages === false &&
-    config.model === paths.model && config.reasoningEffort === paths.reasoningEffort;
+    config.tenant === 'feishu' && config.allowGroupMessages === false;
 }
 
 export function loadOfficeAssistant(key, { requireReady = false } = {}) {
-  const paths = expectedAssistantPaths(key);
+  const spec = definitionFor(key);
+  const paths = assistantPaths(spec);
   assertRealDirectory(officeRoot(), 'office root');
   assertRealDirectory(paths.assistantDir, 'assistant');
   assertRealDirectory(paths.bridgeHome, 'bridge home');
@@ -145,6 +148,9 @@ export function loadOfficeAssistant(key, { requireReady = false } = {}) {
   const assistantStat = lstatSync(paths.assistantFile);
   if (!assistantStat.isFile() || assistantStat.isSymbolicLink()) throw new Error('assistant config is not a regular file');
   const config = JSON.parse(readFileSync(paths.assistantFile, 'utf8').replace(/^\uFEFF/, ''));
+  // Older initializations copied the then-default model to assistant.json.
+  const modelMatches = config?.model === paths.model ||
+    (!spec.definition.model && config?.model === 'gpt-6.1-sol');
   const mappingValid = config?.schemaVersion === 1 &&
     config?.profile === paths.profile && config?.tenant === 'feishu' &&
     config?.appId === paths.appId && emailMatches(config?.intendedUserEmail, paths.intendedUserEmail) &&
@@ -153,7 +159,7 @@ export function loadOfficeAssistant(key, { requireReady = false } = {}) {
     (paths.expectedUserUnionId == null || config?.expectedUserUnionId === paths.expectedUserUnionId) &&
     samePath(config?.workspace, paths.workspace) && samePath(config?.bridgeHome, paths.bridgeHome) &&
     samePath(config?.codexHome, paths.codexHome) && config?.allowGroupMessages === false &&
-    config?.model === paths.model && config?.reasoningEffort === paths.reasoningEffort;
+    modelMatches && config?.reasoningEffort === paths.reasoningEffort;
   if (!mappingValid) throw new Error('assistant config does not match its configured office mapping');
 
   const identityReady = identityIsReady(config, paths);

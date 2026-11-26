@@ -69,7 +69,7 @@ node .\src\cli.mjs init
       "appId": "cli_REPLACE_WITH_YOUR_APP_ID",
       "intendedUserEmail": "owner@example.invalid",
       "expectedTenantKey": "REPLACE_WITH_YOUR_TENANT_KEY",
-      "model": "gpt-6.1-sol",
+      "model": "gpt-6.2-sol",
       "reasoningEffort": "high"
     }
   }

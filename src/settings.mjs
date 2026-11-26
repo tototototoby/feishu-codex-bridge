@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 export const PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const DATA_ROOT = resolve(process.env.FEISHU_CODEX_HOME || join(homedir(), '.feishu-codex-bridge'));
 export const CONFIG_PATH = resolve(process.env.FEISHU_CODEX_CONFIG || join(DATA_ROOT, 'config.json'));
+export const DEFAULT_CHAT_MODEL = 'gpt-6.2-sol';
+export const DEFAULT_CHAT_REASONING_EFFORT = 'high';
 function inside(parent, candidate) {
   const rel = relative(parent, candidate);
   return rel === '' || (!isAbsolute(rel) && rel !== '..' && !rel.startsWith(`..${sep}`));

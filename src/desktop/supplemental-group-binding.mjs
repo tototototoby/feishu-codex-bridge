@@ -1,5 +1,6 @@
 import { lstat, readFile } from "node:fs/promises";
 import { isAbsolute, relative, resolve } from "node:path";
+import { DEFAULT_CHAT_MODEL, DEFAULT_CHAT_REASONING_EFFORT } from "../settings.mjs";
 
 const verifiedBindings = new WeakSet();
 const CHAT_ID_RE = /^oc_[0-9a-f]{32}$/;
@@ -88,8 +89,8 @@ export async function loadSupplementalGroupBindings({ registryPath, botAppId, bo
     assert(raw?.schemaVersion === 1 && raw.enabled === true && raw.groupId === entry.groupId && raw.groupName === entry.groupName &&
       raw.ownerOpenId === botOwnerId && raw.botAppId === botAppId && raw.historyIdentity === "user" && raw.requireMention === true &&
       pathKey(absolutePath(raw.groupWorkspace)) === pathKey(groupWorkspace) && pathKey(absolutePath(raw.dataDir)) === pathKey(dataDir), "recorder-control-mismatch");
-    assert((ownerInvited ? raw.groupModel === "gpt-6.2-sol" && raw.respondToOwnerOnly === (allowedSenderMode === "owner_only") : ["gpt-6.1-sol", "gpt-6.2-sol"].includes(raw.groupModel)) &&
-      raw.groupReasoningEffort === "high" && raw.taskReplyMode === "long_tasks_in_thread", "group-policy-mismatch");
+    assert((ownerInvited ? raw.groupModel === DEFAULT_CHAT_MODEL && raw.respondToOwnerOnly === (allowedSenderMode === "owner_only") : ["gpt-6.1-sol", DEFAULT_CHAT_MODEL].includes(raw.groupModel)) &&
+      raw.groupReasoningEffort === DEFAULT_CHAT_REASONING_EFFORT && raw.taskReplyMode === "long_tasks_in_thread", "group-policy-mismatch");
     assert(trusted?.enabled === true && trusted.allowedSenderMode === allowedSenderMode && trusted.groupId === entry.groupId && trusted.appId === botAppId &&
       trusted.desktopThreadId === entry.threadId && trusted.approvedAt === entry.approvedAt && trusted.effectiveFrom === entry.effectiveFrom &&
       Array.isArray(trusted.allowedSenderOpenIds) && trusted.allowedSenderOpenIds.length === 0, "trusted-control-mismatch");

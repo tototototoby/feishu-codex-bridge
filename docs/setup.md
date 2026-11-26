@@ -287,7 +287,7 @@ the following values are placeholders only:
       "appId": "cli_REPLACE_WITH_YOUR_APP_ID",
       "intendedUserEmail": "owner@example.invalid",
       "expectedTenantKey": "REPLACE_WITH_YOUR_TENANT_KEY",
-      "model": "gpt-6.1-sol",
+      "model": "gpt-6.2-sol",
       "reasoningEffort": "high"
     }
   },
@@ -297,7 +297,8 @@ the following values are placeholders only:
 ```
 
 The key, directory, and profile names may contain letters, numbers, `-`, and
-`_`. Pick a model and reasoning effort available to your own Codex account.
+`_`. The Office default is `gpt-6.2-sol` with `high` reasoning effort. You can
+set a different model and reasoning effort available to your own Codex account.
 `messageReply` accepts `card`, `markdown`, or `text`. New office profiles
 default to the interactive `card` presentation when no prior reply format is
 configured. An explicit assistant-level `messageReply` overrides the upstream

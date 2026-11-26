@@ -17,7 +17,7 @@
   "allowedOpenId": null,
   "allowGroupMessages": false,
   "userAuthSetupApproved": false,
-  "model": "gpt-6.1-sol",
+  "model": "gpt-6.2-sol",
   "reasoningEffort": "high",
   "messageReply": "card",
   "codexBinaryPath": null,

@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { resolve, isAbsolute } from "node:path";
 import { DEFAULT_CONTROL_PATH, FIXED_GROUP_ID, FIXED_OWNER_OPEN_ID } from "./group-recorder.mjs";
 import { configuredGroupName, configuredGroupOwnerName, configuredLarkCliPath, groupEnabled, groupSettings } from "./config.mjs";
+import { DEFAULT_CHAT_MODEL, DEFAULT_CHAT_REASONING_EFFORT } from "../settings.mjs";
 
 export const FIXED_GROUP_CONTROL_PATH = DEFAULT_CONTROL_PATH;
 export const SAFE_GROUP_COMMANDS = new Set(["help", "status", "stop"]);
@@ -39,10 +40,10 @@ export async function loadFixedGroupControl({ path = FIXED_GROUP_CONTROL_PATH, b
   const configuredModel = typeof groupSettings().model === "string" ? groupSettings().model.trim() : "";
   const groupModel = typeof raw.groupModel === "string" && raw.groupModel.trim()
     ? raw.groupModel.trim()
-    : configuredModel || undefined;
+    : configuredModel || DEFAULT_CHAT_MODEL;
   const groupReasoningEffort = REASONING_EFFORTS.has(raw.groupReasoningEffort)
     ? raw.groupReasoningEffort
-    : REASONING_EFFORTS.has(groupSettings().reasoningEffort) ? groupSettings().reasoningEffort : undefined;
+    : REASONING_EFFORTS.has(groupSettings().reasoningEffort) ? groupSettings().reasoningEffort : DEFAULT_CHAT_REASONING_EFFORT;
   const control = {
     groupId: FIXED_GROUP_ID,
     groupName: configuredName,

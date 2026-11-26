@@ -3,8 +3,8 @@ import { randomUUID } from "node:crypto";
 import { TextDecoder } from "node:util";
 import { isAbsolute, join, resolve } from "node:path";
 import { closeSync, fstatSync, fsyncSync, lstatSync, openSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from "node:fs";
+import { DEFAULT_CHAT_MODEL, DEFAULT_CHAT_REASONING_EFFORT } from "../settings.mjs";
 
-const MODEL = "gpt-6.1-sol";
 const RPC_MS = 20_000;
 const STARTUP_MS = 65_000;
 const MAX_WRITE_BYTES = 2 * 1024 * 1024;
@@ -37,7 +37,10 @@ export function createOfficeLiveRun(opts, { binary, env, prompt = opts.prompt, l
     throw new Error("office live run requires a fixed binary, cwd and environment");
   }
   if (opts.liveInputEnabled !== true) throw new Error("office live run requires explicit live input opt-in");
-  if (opts.model !== undefined && opts.model !== MODEL) throw new Error("office live run model must be gpt-6.1-sol");
+  const { model = DEFAULT_CHAT_MODEL, reasoningEffort = DEFAULT_CHAT_REASONING_EFFORT } = opts;
+  if (typeof model !== "string" || !model.trim() || typeof reasoningEffort !== "string" || !reasoningEffort.trim()) {
+    throw new Error("office live run model and reasoning effort are invalid");
+  }
   const sandbox = opts.sandbox ?? "workspace-write";
   if (sandbox !== "workspace-write" && sandbox !== "read-only") throw new Error("office live run sandbox is unsupported");
   if (opts.threadId !== undefined && (typeof opts.threadId !== "string" || !opts.threadId)) {
@@ -53,7 +56,7 @@ export function createOfficeLiveRun(opts, { binary, env, prompt = opts.prompt, l
   let child;
   try {
     child = spawn(binary, [
-      "-c", 'model_reasoning_effort="high"',
+      "-c", `model_reasoning_effort=${JSON.stringify(reasoningEffort)}`,
       "-c", 'approval_policy="never"',
       "-c", 'shell_environment_policy.inherit="all"',
       "app-server", "--listen", "stdio://",
@@ -510,21 +513,21 @@ export function createOfficeLiveRun(opts, { binary, env, prompt = opts.prompt, l
       await rpc("initialize", { clientInfo: { name: "office-live-run", title: "Office Live Run", version: "1.0.0" }, capabilities: { explicitGatewayOauth: true } });
       if (stopped || terminal) return;
       if (!write({ method: "initialized" })) throw { kind: "not-sent" };
-      const params = { cwd: opts.cwd, model: MODEL, approvalPolicy: "never", sandbox, config: { model_reasoning_effort: "high" } };
+      const params = { cwd: opts.cwd, model, approvalPolicy: "never", sandbox, config: { model_reasoning_effort: reasoningEffort } };
       const response = await rpc(threadId ? "thread/resume" : "thread/start", threadId ? { ...params, threadId, excludeTurns: true } : params);
       if (stopped || terminal) return;
       const returnedId = response?.thread?.id;
       if (typeof returnedId !== "string" || (threadId && threadId !== returnedId)) throw { kind: "thread-mismatch" };
-      if (response.model !== MODEL || response.approvalPolicy !== "never" ||
-          (response.reasoningEffort != null && response.reasoningEffort !== "high") ||
+      if (response.model !== model || response.approvalPolicy !== "never" ||
+          (response.reasoningEffort != null && response.reasoningEffort !== reasoningEffort) ||
           typeof response.cwd !== "string" || resolve(response.cwd).toLowerCase() !== resolve(opts.cwd).toLowerCase() ||
           response.sandbox?.type !== (sandbox === "read-only" ? "readOnly" : "workspaceWrite")) {
         throw { kind: "effective-settings-mismatch" };
       }
       threadId = returnedId;
-      enqueue({ type: "system", threadId, sessionId: threadId, cwd: opts.cwd, model: MODEL });
+      enqueue({ type: "system", threadId, sessionId: threadId, cwd: opts.cwd, model });
       startingTurn = true;
-      const result = await rpc("turn/start", { threadId, input: initialInput, cwd: opts.cwd, model: MODEL, effort: "high", approvalPolicy: "never", sandboxPolicy: response.sandbox });
+      const result = await rpc("turn/start", { threadId, input: initialInput, cwd: opts.cwd, model, effort: reasoningEffort, approvalPolicy: "never", sandboxPolicy: response.sandbox });
       const returnedTurn = result?.turn?.id;
       if (typeof returnedTurn !== "string" || (activeTurnId && activeTurnId !== returnedTurn) || (completedTurnId && completedTurnId !== returnedTurn)) {
         throw { kind: "turn-mismatch" };

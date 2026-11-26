@@ -49,6 +49,10 @@ are passed as upstream `run` options. Config overrides and command-line app
 secrets are rejected. It does not install or configure the separate Codex
 Desktop application.
 
+When App Tools exposes model and thinking controls, the relay supplies
+`gpt-6.2-sol` with `high` reasoning effort by default. Set `model` and
+`reasoningEffort` under `desktop` or `group` for the corresponding route.
+
 Use `doctor` to inspect local prerequisites. A successful check does not prove
 that the desktop component is compatible or that a message will be delivered.
 
@@ -303,7 +307,7 @@ required. Each group entry uses the following fields:
 The recorder control document must use `schemaVersion: 1`, `enabled: true`,
 matching `groupId`, `groupName`, `ownerOpenId`, `botAppId`, `groupWorkspace` and
 `dataDir`, plus `historyIdentity: "user"`, `requireMention: true`,
-`groupModel: "gpt-6.1-sol"`, `groupReasoningEffort: "high"` and
+`groupModel: "gpt-6.2-sol"`, `groupReasoningEffort: "high"` and
 `taskReplyMode: "long_tasks_in_thread"`. Its `trustedMemberTasks` object must
 contain `enabled: true`, `allowedSenderMode: "all_group_members"`, an empty
 `allowedSenderOpenIds` array, and the matching `groupId`, `appId`,

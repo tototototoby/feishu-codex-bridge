@@ -27,6 +27,7 @@ const PATCHSET_APPROVED_IDENTITY = "office-runtime-v5";
 const PATCHSET_USER_AUTH = "office-runtime-v6";
 const PATCHSET_LIVE = "office-runtime-v7";
 const PATCHSET_NATIVE_ROUTING = "office-runtime-v8";
+const PATCHSET_CHAT_MODEL = "office-runtime-v9";
 const MAX_CAPTURE_BYTES = 8 * 1024;
 const TASK_NAMESPACE = `Fcb-${createHash("sha256").update(`${resolve(PROJECT_ROOT)}|${resolve(DATA_ROOT)}`.toLowerCase()).digest("hex").slice(0, 12)}`;
 
@@ -708,6 +709,27 @@ function upgradeExpectedOfficeCliV7ToV8(v7Expected) {
   return patched;
 }
 
+function upgradeExpectedOfficeCliV8ToV9(v8Expected) {
+  const v8Marker = `// OFFICE_PATCHSET:${PATCHSET_NATIVE_ROUTING}:stock=${STOCK_VERSION}:${STOCK_SHA256}`;
+  const v9Marker = `// OFFICE_PATCHSET:${PATCHSET_CHAT_MODEL}:stock=${STOCK_VERSION}:${STOCK_SHA256}`;
+  let patched = replaceExactlyOnce(v8Expected, v8Marker, v9Marker, "patchset-marker-v9");
+  patched = replaceExactlyOnce(patched,
+    `// OFFICE_PATCHSET:${PATCHSET_NATIVE_ROUTING}:policy-import`,
+    `// OFFICE_PATCHSET:${PATCHSET_CHAT_MODEL}:policy-import`, "policy-import-marker-v9");
+  patched = replaceExactlyOnce(patched,
+    '  const model = officeRuntime ? "gpt-6.1-sol" : input.model;',
+    '  const officeAssistant = officeRuntime ? loadOfficeAssistantFromProcess({ requireReady: true }) : null;\n  const model = officeAssistant?.model ?? input.model;',
+    "office-verified-model");
+  patched = replaceExactlyOnce(patched,
+    '    ...officeRuntime ? ["-c", \'model_reasoning_effort="high"\'] : [], // OFFICE_PATCH:request-model-effort',
+    '    ...officeAssistant ? ["-c", `model_reasoning_effort=${JSON.stringify(officeAssistant.reasoningEffort)}`] : [], // OFFICE_PATCH:request-model-effort',
+    "office-verified-effort");
+  return replaceExactlyOnce(patched,
+    'return createOfficeLiveRun({ ...opts, model: "gpt-6.1-sol", liveInputEnabled: true }, {',
+    'return createOfficeLiveRun({ ...opts, model: assistant.model, reasoningEffort: assistant.reasoningEffort, liveInputEnabled: true }, {',
+    "office-verified-live-model");
+}
+
 async function writeTextAtomic(path, text) {
   const tempPath = `${path}.${process.pid}.${randomUUID()}.tmp`;
   const handle = await open(tempPath, "wx", 0o600);
@@ -728,7 +750,8 @@ async function ensureOfficeCli(assistant) {
   const v5Expected = upgradeExpectedOfficeCliV4ToV5(v4Expected);
   const v6Expected = upgradeExpectedOfficeCliV5ToV6(v5Expected);
   const v7Expected = upgradeExpectedOfficeCliV6ToV7(v6Expected);
-  const expected = upgradeExpectedOfficeCliV7ToV8(v7Expected);
+  const v8Expected = upgradeExpectedOfficeCliV7ToV8(v7Expected);
+  const expected = upgradeExpectedOfficeCliV8ToV9(v8Expected);
   const officeCli = assistant.cliPath;
   if (await pathEntryExists(officeCli)) {
     if (!(await fileExistsRegular(officeCli))) throw new Error("generated office CLI is not a regular file");
@@ -736,7 +759,8 @@ async function ensureOfficeCli(assistant) {
     const currentHash = sha256(current);
     const expectedHash = sha256(expected);
     if (currentHash === expectedHash) return officeCli;
-    if (currentHash === sha256(v1Expected) || currentHash === sha256(v2Expected) || currentHash === sha256(v3Expected) || currentHash === sha256(v4Expected) || currentHash === sha256(v5Expected) || currentHash === sha256(v6Expected) || currentHash === sha256(v7Expected)) {
+    if ([v1Expected, v2Expected, v3Expected, v4Expected, v5Expected, v6Expected, v7Expected, v8Expected]
+      .some((version) => currentHash === sha256(version))) {
       await writeTextAtomic(officeCli, expected);
       return officeCli;
     }

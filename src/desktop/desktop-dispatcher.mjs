@@ -11,6 +11,7 @@ import { sendCompletionNoticeOnce } from "./completion-notifier.mjs";
 import { discoverAppToolsEndpoint } from "./app-tools-endpoint.mjs";
 import { isVerifiedGroupControl } from "./group-policy.mjs";
 import { isVerifiedSupplementalGroupBinding, supplementalGroupMessageDisposition } from "./supplemental-group-binding.mjs";
+import { DEFAULT_CHAT_MODEL, DEFAULT_CHAT_REASONING_EFFORT } from "../settings.mjs";
 import {
   configuredDesktopChatId,
   configuredDesktopThreadId,
@@ -664,16 +665,24 @@ export class DesktopDispatcher {
       );
       const prompt = buildForwardPrompt(request, msg, attachments, { promptInstructions: [...this.promptInstructions, ...pendingInstructions], referenceContext });
       const sendInput = { threadId: this.control.threadId, prompt };
-      if (this.officeBinding || this.supplementalGroup) {
-        const tools = await this.getClient().listTools({ timeoutMs: MCP_CALL_TIMEOUT_MS });
-        const tool = tools.find((item) => /(?:sendmessagetothread|sendmessage)$/.test(String(item?.name ?? "").toLowerCase().replace(/[^a-z0-9]/g, "")));
-        if (!tool) throw new RelayError("office-native-send-unavailable");
-        const properties = tool.inputSchema?.properties ?? {};
-        if (Object.hasOwn(properties, "model")) sendInput.model = this.groupBinding?.control.groupModel ?? "gpt-6.1-sol";
-        if (Object.hasOwn(properties, "thinking")) sendInput.thinking = "high";
+      const client = this.getClient();
+      const tools = await client.listTools({ timeoutMs: MCP_CALL_TIMEOUT_MS });
+      const tool = tools.find((item) => /(?:sendmessagetothread|sendmessage)$/.test(String(item?.name ?? "").toLowerCase().replace(/[^a-z0-9]/g, "")));
+      if (!tool) throw new RelayError(this.officeBinding || this.supplementalGroup ? "office-native-send-unavailable" : "native-send-unavailable");
+      if (this.closed) throw new RelayError("relay-disabled");
+      const group = this.groupBinding?.control ?? this.groupControl;
+      const settings = this.officeBinding ?? (group ? null : this.scope === configuredGroupChatId() ? groupSettings() : desktopSettings());
+      const model = group?.groupModel ?? settings?.model;
+      const reasoningEffort = group?.groupReasoningEffort ?? settings?.reasoningEffort;
+      const properties = tool.inputSchema?.properties ?? {};
+      if (Object.hasOwn(properties, "model")) {
+        sendInput.model = (typeof model === "string" && model.trim()) || DEFAULT_CHAT_MODEL;
+      }
+      if (Object.hasOwn(properties, "thinking")) {
+        sendInput.thinking = (typeof reasoningEffort === "string" && reasoningEffort.trim()) || DEFAULT_CHAT_REASONING_EFFORT;
       }
       sendStarted = true;
-      const sendResult = await this.getClient().sendMessage(
+      const sendResult = await client.sendMessage(
         sendInput,
         { timeoutMs: MCP_CALL_TIMEOUT_MS },
       );

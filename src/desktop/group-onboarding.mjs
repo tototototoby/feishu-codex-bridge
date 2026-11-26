@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
+import { DEFAULT_CHAT_MODEL, DEFAULT_CHAT_REASONING_EFFORT } from '../settings.mjs';
 import { AppToolsMcpClient } from './app-tools-client.mjs';
 import { discoverAppToolsEndpoint } from './app-tools-endpoint.mjs';
 import { loadSupplementalGroupBindings } from './supplemental-group-binding.mjs';
@@ -9,7 +10,6 @@ const joinEvent = 'im.chat.member.bot.added_v1';
 const chatIdPattern = /^oc_[a-f0-9]{32}$/;
 const openIdPattern = /^ou_[A-Za-z0-9_-]{8,128}$/;
 const threadIdPattern = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
-const model = 'gpt-6.2-sol';
 const welcome = '我已待命，这个群有自己的 Codex 会话。群里的同事都可以 @我 发起任务，进度和结果会回在对应消息下。';
 const ownerWelcome = '我已待命，这个群有自己的 Codex 会话。把我拉进群的同事可以 @我 发起任务，进度和结果会回在对应消息下。';
 const bootstrap = '这是一个刚为飞书群准备的独立会话。请只回复“已就绪”，等待桥接转入真实任务。当前初始化无需调用工具、读取文件或发送消息。';
@@ -182,7 +182,7 @@ export function installGroupOnboarding({ channel, runtime, registryPath, anchorC
         await writeFile(journal, json(receipt), { flag:'wx', mode:0o600 });
         journalBytes = Buffer.from(json(receipt));
         const result = await client.callTool(create.name, {
-          title:receipt.title, prompt:bootstrap, model, thinking:'high',
+          title:receipt.title, prompt:bootstrap, model:DEFAULT_CHAT_MODEL, thinking:DEFAULT_CHAT_REASONING_EFFORT,
           target:{ type:'projectless', directoryName:`feishu-${groupId}` },
         });
         const data = toolData(result);
@@ -218,8 +218,8 @@ export function installGroupOnboarding({ channel, runtime, registryPath, anchorC
         if (typeof thread.cwd === 'string') entry.nativeTargetWorkspace = thread.cwd;
         await writeControlOnce(entry.recorderControlPath, { schemaVersion:1, enabled:true, groupId,
           groupName:entry.groupName, ownerOpenId:ownerId, botAppId:appId, groupWorkspace, dataDir,
-          historyIdentity:'user', requireMention:true, respondToOwnerOnly:Boolean(ownerOnly), groupModel:model,
-          groupReasoningEffort:'high', taskReplyMode:'long_tasks_in_thread',
+          historyIdentity:'user', requireMention:true, respondToOwnerOnly:Boolean(ownerOnly), groupModel:DEFAULT_CHAT_MODEL,
+          groupReasoningEffort:DEFAULT_CHAT_REASONING_EFFORT, taskReplyMode:'long_tasks_in_thread',
           trustedMemberTasks:{ enabled:true, allowedSenderMode:ownerOnly?'owner_only':'all_group_members', allowedSenderOpenIds:[], groupId,
             appId, desktopThreadId:threadId, approvedAt:entry.approvedAt, effectiveFrom },
         });
