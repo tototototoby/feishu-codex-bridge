@@ -28,7 +28,8 @@ export function applyGroupIntakeRecoveryPatch(source, modulePrefix = '__DESKTOP_
   source = source.slice(0, start) + wiring + '  channel.on({\n    message: async (msg) => {\n      await handleIncomingMessage(msg).catch((err) => log.fail("intake", err));\n    },\n    reject: (evt) => {' + source.slice(end + handlerEnd.length);
   once('  await supplementalGroups.initialize();', '  await supplementalGroups.initialize();\n  if (groupDesktopDispatcher && (await groupControlReady)?.botAppId === cfg.accounts.app.id) groupIntakeRecovery.start();');
   once('      activeRuns.pauseNewRuns("bridge-disconnect");', '      activeRuns.pauseNewRuns("bridge-disconnect");\n      groupIntakeRecovery.close();');
-  once('      if (!groupDispatcher) return;\n      await deps.groupRecorder.sync();', '      if (!groupDispatcher) return;\n      deps.groupIntakeRecovery?.record(msg.messageId);\n      await deps.groupRecorder.sync();');
+  const loadContext = '      let context = { source: "history-disabled", groupId: FIXED_GROUP_ID, syncStatus: null, messages: [] };\n      if (deps.groupRecorder) {';
+  once(loadContext, `      deps.groupIntakeRecovery?.record(msg.messageId);\n${loadContext}`);
   const done = '      log.info("group-desktop", "dispatched", { groupId: FIXED_GROUP_ID, messageId: msg.messageId });';
   once(done, `      if (groupDispatcher.messageIndex.has(msg.messageId)) deps.groupIntakeRecovery?.markHandled(msg.messageId);\n${done}`);
   return source;

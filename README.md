@@ -1,5 +1,7 @@
 # Feishu Codex Bridge
 
+已验证的机器人所有者可以启用[自动接入飞书群](docs/desktop-experimental.md#automatically-connect-a-group-when-the-owner-adds-the-bot)。本人把机器人加入内部群后，桥接会为该群创建独立的本机 Codex 会话，接通后发送一条待命消息。新群的真人成员都可以 `@` 机器人发起任务，管理命令由所有者使用。
+
 [English](README.en.md) · 中文
 
 一个面向 Windows 的 Feishu/Lark 本地助手桥接项目：使用你自己的机器人应用，把私聊请求交给本机配置的助手档案处理，并以机器人身份回复。

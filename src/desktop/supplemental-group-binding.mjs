@@ -53,7 +53,7 @@ export async function loadSupplementalGroupBindings({ registryPath, botAppId, bo
   assert(Array.isArray(reservedThreadIds) && reservedThreadIds.length > 0 && reservedThreadIds.every((id) => THREAD_ID_RE.test(id)), "reserved-threads-required");
   const registry = await readJson(absolutePath(registryPath));
   assert(registry?.schemaVersion === 1 && registry.enabled === true && registry.appId === botAppId && registry.ownerOpenId === botOwnerId &&
-    Array.isArray(registry.groups) && registry.groups.length > 0, "registry-identity-mismatch");
+    Array.isArray(registry.groups), "registry-identity-mismatch");
   assert(Array.isArray(registry.reservedThreadIds) && registry.reservedThreadIds.length > 0 &&
     registry.reservedThreadIds.every((id) => THREAD_ID_RE.test(id)), "registry-reserved-threads-required");
   const groupIds = new Set(reservedGroupIds);
@@ -67,24 +67,30 @@ export async function loadSupplementalGroupBindings({ registryPath, botAppId, bo
     assert(typeof entry.groupName === "string" && entry.groupName.trim() === entry.groupName && entry.groupName.length > 0 && !groupNames.has(entry.groupName), "name-invalid-or-duplicate");
     assert(THREAD_ID_RE.test(entry.threadId ?? "") && !threadIds.has(entry.threadId.toLowerCase()) && THREAD_ID_RE.test(entry.anchorThreadId ?? ""), "thread-reserved-or-invalid");
     assert(entry.appId === botAppId && entry.ownerOpenId === botOwnerId, "entry-identity-mismatch");
+    assert(entry.onboarding === undefined || entry.onboarding === "owner-invited", "onboarding-policy-invalid");
+    const ownerInvited = entry.onboarding === "owner-invited";
     const groupWorkspace = absolutePath(entry.groupWorkspace);
     const dataDir = absolutePath(entry.dataDir);
     assert(!containsPath(groupWorkspace, dataDir) && !containsPath(dataDir, groupWorkspace) &&
       occupiedRoots.every((root) => !containsPath(root, groupWorkspace) && !containsPath(groupWorkspace, root) && !containsPath(root, dataDir) && !containsPath(dataDir, root)), "shared-data-roots");
     const paths = Object.fromEntries(["recorderControlPath", "controlPath", "statePath", "mediaStatePath"].map((key) => [key, absolutePath(entry[key])]));
-    const pathKeys = Object.values(paths).map(pathKey);
+    const controlPaths = Object.values(paths);
+    const pathKeys = controlPaths.map(pathKey);
     assert(new Set(pathKeys).size === pathKeys.length && pathKeys.every((key) => !occupiedPaths.has(key)), "duplicate-control-path");
-    assert(Object.values(paths).every((path) => !containsPath(groupWorkspace, path) && !containsPath(dataDir, path)), "control-path-in-content-root");
+    assert(controlPaths.every((path) => ![groupWorkspace, dataDir, ...occupiedRoots].some((root) => containsPath(root, path))) &&
+      [...occupiedPaths].every((path) => !containsPath(pathKey(groupWorkspace), path) && !containsPath(pathKey(dataDir), path)), "control-path-in-content-root");
     const approvedAtMs = activationTime(entry.approvedAt);
     const effectiveFromMs = activationTime(entry.effectiveFrom);
     assert(effectiveFromMs >= approvedAtMs, "activation-order");
     const raw = await readJson(paths.recorderControlPath);
     const trusted = raw?.trustedMemberTasks;
+    const allowedSenderMode = ownerInvited && trusted?.allowedSenderMode === "owner_only" ? "owner_only" : "all_group_members";
     assert(raw?.schemaVersion === 1 && raw.enabled === true && raw.groupId === entry.groupId && raw.groupName === entry.groupName &&
       raw.ownerOpenId === botOwnerId && raw.botAppId === botAppId && raw.historyIdentity === "user" && raw.requireMention === true &&
       pathKey(absolutePath(raw.groupWorkspace)) === pathKey(groupWorkspace) && pathKey(absolutePath(raw.dataDir)) === pathKey(dataDir), "recorder-control-mismatch");
-    assert(raw.groupModel === "gpt-6.1-sol" && raw.groupReasoningEffort === "high" && raw.taskReplyMode === "long_tasks_in_thread", "group-policy-mismatch");
-    assert(trusted?.enabled === true && trusted.allowedSenderMode === "all_group_members" && trusted.groupId === entry.groupId && trusted.appId === botAppId &&
+    assert((ownerInvited ? raw.groupModel === "gpt-6.2-sol" && raw.respondToOwnerOnly === (allowedSenderMode === "owner_only") : ["gpt-6.1-sol", "gpt-6.2-sol"].includes(raw.groupModel)) &&
+      raw.groupReasoningEffort === "high" && raw.taskReplyMode === "long_tasks_in_thread", "group-policy-mismatch");
+    assert(trusted?.enabled === true && trusted.allowedSenderMode === allowedSenderMode && trusted.groupId === entry.groupId && trusted.appId === botAppId &&
       trusted.desktopThreadId === entry.threadId && trusted.approvedAt === entry.approvedAt && trusted.effectiveFrom === entry.effectiveFrom &&
       Array.isArray(trusted.allowedSenderOpenIds) && trusted.allowedSenderOpenIds.length === 0, "trusted-control-mismatch");
     const desktop = await readJson(paths.controlPath);
@@ -93,7 +99,7 @@ export async function loadSupplementalGroupBindings({ registryPath, botAppId, bo
     const control = {
       trustedMemberTasksEnabled: true,
       trustedMemberOpenIds: [],
-      trustedMemberAllowedSenderMode: "all_group_members",
+      trustedMemberAllowedSenderMode: allowedSenderMode,
       trustedMemberApprovedAt: entry.approvedAt,
       trustedMemberApprovedAtMs: approvedAtMs,
       trustedMemberEffectiveFrom: entry.effectiveFrom,
@@ -107,6 +113,7 @@ export async function loadSupplementalGroupBindings({ registryPath, botAppId, bo
     const binding = deepFreeze({
       groupId: entry.groupId, groupName: entry.groupName, threadId: entry.threadId, anchorThreadId: entry.anchorThreadId,
       appId: botAppId, ownerOpenId: botOwnerId, groupWorkspace, dataDir,
+      ...(ownerInvited ? { onboarding: "owner-invited" } : {}),
       ...(entry.nativeTargetWorkspace != null ? { nativeTargetWorkspace: absolutePath(entry.nativeTargetWorkspace) } : {}),
       control, recorderControl: raw, paths,
     });
@@ -139,5 +146,6 @@ export function supplementalGroupMessageDisposition(msg, botOwnerId, binding) {
     if (command === "stop" && args.length > 0) return "record-only";
     return SAFE_COMMANDS.has(command) ? "safe-command" : "record-only";
   }
-  return msg.senderId === binding.ownerOpenId ? "owner-task" : "trusted-member-task";
+  if (msg.senderId === binding.ownerOpenId) return "owner-task";
+  return control.trustedMemberAllowedSenderMode === "all_group_members" ? "trusted-member-task" : "record-only";
 }

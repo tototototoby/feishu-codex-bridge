@@ -52,6 +52,35 @@ Desktop application.
 Use `doctor` to inspect local prerequisites. A successful check does not prove
 that the desktop component is compatible or that a message will be delivered.
 
+## Automatically connect a group when the owner adds the bot
+
+Enable the Feishu bot event `im.chat.member.bot.added_v1` in the same application
+that runs the Desktop bridge. The event uses the bot scope
+`im:chat.members:bot_access`. Publish the change in Feishu and keep the existing
+message-receive and bot-send permissions. The bridge also needs its existing
+group read access to verify the group and current bot membership.
+
+Set `FEISHU_CODEX_AUTO_GROUP_ONBOARDING=1` in the Desktop bridge's launch
+environment. The feature is off by default. It uses the existing WebSocket and
+the verified local Codex App Tools connection. The local account needs an
+existing linked Desktop chat as the trusted anchor and an App Tools version
+that exposes `create_thread`. Codex Desktop must be running.
+
+When the verified application owner adds this bot to an internal group, the
+bridge creates a local Codex chat with a distinct workspace, registers the new
+group, verifies the chat can be read, then sends one group message saying it is
+ready. By default, any human member of a newly connected group can start a
+task by mentioning the bot. Management commands require the verified owner.
+History queries start at activation time. Existing bindings retain their saved
+authorization. Workspaces separate stored group content and routing;
+the desktop chat retains its host and tool permissions.
+
+The private `onboarded-groups/<chat-id>/onboarding.json` records creation and
+message receipts. When an API call has an uncertain outcome, check that record,
+the Codex sidebar, and the group before manually retrying. Automatic processing
+stops at an uncertain submission to avoid duplicate chats or messages. A new
+invite to an already connected group does not send another readiness message.
+
 ## Recovery after Desktop updates
 
 After updating this project's source, run `node .\src\cli.mjs desktop prepare`

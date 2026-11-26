@@ -408,6 +408,7 @@ export class DesktopDispatcher {
         if (this.supplementalGroup) {
           const binding = this.groupBinding;
           if (request.chatId !== this.scope || request.appId !== binding.appId ||
+            (binding.control.trustedMemberAllowedSenderMode === "owner_only" && request.senderId !== binding.ownerOpenId) ||
             !OPEN_ID_RE.test(request.senderId ?? "") || request.senderType !== "user" || request.mentionedBot !== true ||
             request.desktopThreadId !== binding.threadId || request.groupOwnerOpenId !== binding.ownerOpenId ||
             request.groupAnchorThreadId !== binding.anchorThreadId ||
@@ -668,7 +669,7 @@ export class DesktopDispatcher {
         const tool = tools.find((item) => /(?:sendmessagetothread|sendmessage)$/.test(String(item?.name ?? "").toLowerCase().replace(/[^a-z0-9]/g, "")));
         if (!tool) throw new RelayError("office-native-send-unavailable");
         const properties = tool.inputSchema?.properties ?? {};
-        if (Object.hasOwn(properties, "model")) sendInput.model = "gpt-6.1-sol";
+        if (Object.hasOwn(properties, "model")) sendInput.model = this.groupBinding?.control.groupModel ?? "gpt-6.1-sol";
         if (Object.hasOwn(properties, "thinking")) sendInput.thinking = "high";
       }
       sendStarted = true;

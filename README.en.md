@@ -1,5 +1,7 @@
 # Feishu Codex Bridge
 
+Verified bot owners can opt into [automatic group onboarding](docs/desktop-experimental.md#automatically-connect-a-group-when-the-owner-adds-the-bot). When the owner adds the bot to an internal group, the bridge creates a dedicated local Codex chat and posts one readiness message. Any human group member can mention the bot to start a task. Management commands remain owner-only.
+
 [简体中文](README.md) · English
 
 A Windows-first Feishu/Lark assistant bridge. It uses a bot application you

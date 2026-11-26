@@ -345,6 +345,7 @@ export class GroupRecorder {
   #retentionDays = DEFAULT_RETENTION_DAYS;
   #contextMaxMessages = MAX_CONTEXT_MESSAGES;
   #contextMaxChars = MAX_CONTEXT_CHARS;
+  #historyStartMs = 0;
 
   constructor({
     binding = null,
@@ -365,6 +366,7 @@ export class GroupRecorder {
       const expectedDatabasePath = path.join(binding.dataDir, 'messages.sqlite');
       if (databasePath !== null && normalizePath(databasePath) !== normalizePath(expectedDatabasePath)) throw new RecorderFault('scope_mismatch');
       this.#binding = binding; this.#groupId = binding.groupId; this.#groupName = binding.groupName; this.#ownerOpenId = binding.ownerOpenId;
+      if (binding.onboarding === 'owner-invited') this.#historyStartMs = binding.control.trustedMemberEffectiveFromMs;
       controlPath = binding.paths.recorderControlPath; control = binding.recorderControl; databasePath = expectedDatabasePath;
     }
     this.#controlPath = controlPath;
@@ -458,11 +460,11 @@ export class GroupRecorder {
         getMeta: this.#db.prepare('SELECT value FROM recorder_meta WHERE key = ?'),
         setMeta: this.#db.prepare('INSERT INTO recorder_meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'),
         deleteMeta: this.#db.prepare('DELETE FROM recorder_meta WHERE key = ?'),
-        countMessages: this.#db.prepare('SELECT COUNT(*) AS count FROM messages WHERE chat_id = ?'),
+        countMessages: this.#db.prepare('SELECT COUNT(*) AS count FROM messages WHERE chat_id = ? AND timestamp_ms >= ?'),
         contextMessages: this.#db.prepare(`
           SELECT message_id, sender_id, sender_name, sender_type, timestamp, timestamp_ms,
                  msg_type, content, attachment_refs_json, deleted
-          FROM messages WHERE chat_id = ?
+          FROM messages WHERE chat_id = ? AND timestamp_ms >= ?
           ORDER BY timestamp_ms DESC, message_id DESC LIMIT ?
         `),
         purgeMessages: this.#db.prepare(this.#binding
@@ -587,7 +589,7 @@ export class GroupRecorder {
 
     const backfillJob = this.#readJob('backfill_job');
     const incrementalJob = this.#readJob('incremental_job');
-    const messageCount = this.#statements.countMessages.get(this.#groupId)?.count ?? 0;
+    const messageCount = this.#statements.countMessages.get(this.#groupId, this.#historyStartMs)?.count ?? 0;
     const completedAt = Number(this.#getMeta('last_complete_sync_ms') || 0);
     const attemptAt = Number(this.#getMeta('last_sync_attempt_ms') || 0);
     return {
@@ -621,6 +623,7 @@ export class GroupRecorder {
     if (!this.#control.enabled) return { ok: false, partial: false, errorCategory: 'disabled', ...this.getStatus() };
 
     const startedAt = this.#now();
+    if (startedAt <= this.#historyStartMs) return { ok: true, partial: true, ...this.getStatus() };
     const counters = { pagesThisRun: 0, messagesSeen: 0, messagesUpserted: 0 };
     try {
       this.#transaction(() => {
@@ -631,11 +634,11 @@ export class GroupRecorder {
       const backfillStatus = this.#getMeta('backfill_status') || 'not_started';
       if (backfillStatus !== 'complete') {
         let job = this.#readJob('backfill_job');
-        if (!job) {
+        if (!job || job.startMs < this.#historyStartMs) {
           const endMs = startedAt;
           job = {
             kind: 'backfill',
-            startMs: endMs - BACKFILL_DAYS * 24 * 60 * 60 * 1000,
+            startMs: Math.max(this.#historyStartMs, endMs - BACKFILL_DAYS * 24 * 60 * 60 * 1000),
             endMs,
             pageToken: null,
             pages: 0,
@@ -649,12 +652,12 @@ export class GroupRecorder {
         await this.#runJob('backfill_job', job, counters);
       } else {
         let job = this.#readJob('incremental_job');
-        if (!job) {
+        if (!job || job.startMs < this.#historyStartMs) {
           const cutoffMs = startedAt - this.#retentionDays * 24 * 60 * 60 * 1000;
           const lastCompleteMs = Number(this.#getMeta('last_complete_sync_ms') || cutoffMs);
           job = {
             kind: 'incremental',
-            startMs: Math.max(cutoffMs, lastCompleteMs - DEFAULT_OVERLAP_MS),
+            startMs: Math.max(this.#historyStartMs, cutoffMs, lastCompleteMs - DEFAULT_OVERLAP_MS),
             endMs: startedAt,
             pageToken: null,
             pages: 0,
@@ -716,7 +719,8 @@ export class GroupRecorder {
       if (job.pageToken) args.push('--page-token', job.pageToken);
 
       const page = parsePage(await this.#cliRunnerOrDefault(args));
-      const normalized = page.messages.map((message) => normalizeMessage(message, this.#groupId, this.#binding !== null));
+      const normalized = page.messages.map((message) => normalizeMessage(message, this.#groupId, this.#binding !== null))
+        .filter((message) => message.timestampMs >= this.#historyStartMs);
       const nextVisited = [...job.visitedTokenHashes];
       if (page.hasMore) {
         const nextHash = hashPageToken(page.pageToken);
@@ -850,7 +854,7 @@ export class GroupRecorder {
       `Sync: recent ${BACKFILL_DAYS}-day backfill=${status.backfillStatus}, incremental=${status.incrementalStatus}, last complete=${status.lastCompleteSyncAt ?? 'none'}.`,
     ].join('\n');
 
-    const rows = this.#statements.contextMessages.all(this.#groupId, this.#contextMaxMessages);
+    const rows = this.#statements.contextMessages.all(this.#groupId, this.#historyStartMs, this.#contextMaxMessages);
     rows.reverse();
     const records = rows.map((row) => ({
       messageId: row.message_id,

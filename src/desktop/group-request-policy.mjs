@@ -97,6 +97,7 @@ export async function prepareGroupRequestContext({ msg, context, channel, groupI
   const binding = context.binding;
   if (binding && (binding.groupId !== groupId || binding.appId !== appId || binding.ownerOpenId !== ownerOpenId ||
       context.appId !== appId || context.desktopThreadId !== binding.threadId)) throw new Error("group-request-context-binding-mismatch");
+  const historyStartMs = binding?.onboarding === "owner-invited" ? binding.control.trustedMemberEffectiveFromMs : 0;
   const sourceTime = timestamp(msg.createTime);
   const parentMessageId = MESSAGE_ID.test(msg.replyToMessageId ?? "") ? msg.replyToMessageId : null;
   const rootMessageId = MESSAGE_ID.test(msg.rootId ?? "") ? msg.rootId : null;
@@ -107,9 +108,12 @@ export async function prepareGroupRequestContext({ msg, context, channel, groupI
     if (!sourceTime || typeof channel.fetchRawMessage !== "function") continue;
     try {
       const originals = await channel.fetchRawMessage(id);
-      const raw = Array.isArray(originals) ? originals.find((item) => item?.message_id === id && item.chat_id === groupId &&
-        item.deleted !== true && item.deleted !== "true" && item.is_deleted !== true &&
-        timestamp(item.create_time ?? item.createTime) !== null && timestamp(item.create_time ?? item.createTime) <= sourceTime) : null;
+      const raw = Array.isArray(originals) ? originals.find((item) => {
+        if (item?.message_id !== id || item.chat_id !== groupId || item.deleted === true ||
+            item.deleted === "true" || item.is_deleted === true) return false;
+        const createdAt = timestamp(item.create_time ?? item.createTime);
+        return createdAt !== null && createdAt >= historyStartMs && createdAt <= sourceTime;
+      }) : null;
       if (!raw) continue;
       const updatedAt = timestamp(raw.update_time ?? raw.updateTime);
       // A later edit cannot explain the meaning of an earlier short confirmation.
@@ -143,7 +147,7 @@ export async function prepareGroupRequestContext({ msg, context, channel, groupI
       if (messages.length >= MAX_REFERENCE_MESSAGES) break;
       const recordTime = timestamp(record?.timestampMs ?? record?.timestamp);
       if (!record || seen.has(record.messageId) || record.messageId === msg.messageId || record.deleted ||
-          record.senderType !== "user" || !recordTime || recordTime > sourceTime ||
+          record.senderType !== "user" || !recordTime || recordTime < historyStartMs || recordTime > sourceTime ||
           /<!--\s*feishu-(?:progress|reply):/.test(record.content ?? "")) continue;
       seen.add(record.messageId);
       messages.push({ messageId: referenceText(record.messageId), senderId: referenceText(record.senderId),

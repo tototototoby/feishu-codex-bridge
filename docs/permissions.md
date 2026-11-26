@@ -54,6 +54,12 @@ must never establish its own expected identity.
 
 ## Features that need more permission
 
+Automatic Desktop group onboarding uses the bot-added event
+`im.chat.member.bot.added_v1` with `im:chat.members:bot_access`. It uses the
+app's group-read access to check that the app is in the internal group, and
+the existing bot-send permission to post its readiness message. To keep this
+path inactive, leave the onboarding launch setting unset.
+
 The default assistant does not need broad contact search or group message
 history. Group history recording is off in the example config. If you enable a
 history feature, review the scopes requested by the exact version you are

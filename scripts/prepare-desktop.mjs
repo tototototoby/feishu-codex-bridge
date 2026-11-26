@@ -6,6 +6,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { assertPrivateStorage, PROJECT_ROOT, desktopRoot, upstreamRoot } from '../src/settings.mjs';
 import { applyGroupIntakeRecoveryPatch } from './patch-group-intake-recovery.mjs';
+import { applyGroupOnboardingPatch } from './patch-group-onboarding.mjs';
 
 export const UPSTREAM_PACKAGE_VERSION = '0.7.1';
 export const UPSTREAM_CLI_SHA256 = 'e9cdeed0c5e09c8e5155d00d11240152ef37b261daf88cbc56e4a02e244c5601';
@@ -30,7 +31,8 @@ export function applyPinnedDesktopPatch(upstreamText) {
     constructor.replace('binary: codex.binaryPath,', 'binary: resolveDesktopCodexBinary(codex.binaryPath),'),
     'Pinned Desktop Codex adapter constructor anchor mismatch.'
   );
-  return applyNumericDiagnosticsPatch(applyGroupIntakeRecoveryPatch(applyGroupRequestContextPatch(applySupplementalGroupsPatch(applyTaskReplyPatch(applyMemberImagesPatch(patched))))));
+  patched = applyNumericDiagnosticsPatch(applyGroupIntakeRecoveryPatch(applyGroupRequestContextPatch(applySupplementalGroupsPatch(applyTaskReplyPatch(applyMemberImagesPatch(patched))))));
+  return applyGroupOnboardingPatch(patched);
 }
 
 function applyNumericDiagnosticsPatch(source) {
