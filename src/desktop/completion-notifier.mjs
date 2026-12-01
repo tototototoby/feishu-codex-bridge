@@ -59,21 +59,21 @@ async function verifyGroupNotice(request, channel, chatId) {
   return reply;
 }
 
-function noticeResultLink(channel, chatId, resultMessage) {
+function privateNoticeLink(channel, chatId) {
   const host = channel?.opts?.tenant === "lark" ? "applink.larksuite.com" : "applink.feishu.cn";
-  const position = resultMessage?.message_position;
-  return `https://${host}/client/chat/open?openChatId=${encodeURIComponent(chatId)}` +
-    (Number.isSafeInteger(Number(position)) && Number(position) > 0 && /^(?:[1-9][0-9]*)$/.test(String(position)) ? `&position=${position}` : "");
+  return `https://${host}/client/chat/open?openChatId=${encodeURIComponent(chatId)}`;
 }
 
 function noticeBody(request) {
   return isBodyReply(request) ? "本次处理已有结果，请查看回复。" : NOTICE_BODY;
 }
 
-function noticeText(request, resultLink) {
-  const recipient = request?.completionNoticeMode === "mention_requester"
-    ? `<at user_id="${request.completionNoticeRecipientOpenId}"></at> ` : "";
-  return `${recipient}🔔 ${noticeBody(request)}\n打开聊天查看结果：${resultLink}`;
+function noticeText(request, channel, chatId) {
+  const body = `🔔 ${noticeBody(request)}`;
+  if (request.completionNoticeMode === "mention_requester") {
+    return `<at user_id="${request.completionNoticeRecipientOpenId}"></at> ${body}`;
+  }
+  return `${body}\n打开聊天查看结果：${privateNoticeLink(channel, chatId)}`;
 }
 
 /**
@@ -137,8 +137,7 @@ export async function sendCompletionNoticeOnce({ request, channel, chatId, persi
     return { kind: "pre-send", code: "completion-notice-state-unavailable" };
   }
 
-  const resultLink = noticeResultLink(channel, chatId, resultMessage);
-  const text = noticeText(request, resultLink);
+  const text = noticeText(request, channel, chatId);
   let response;
   try {
     const data = { msg_type: "text", content: JSON.stringify({ text }), uuid };
@@ -179,7 +178,7 @@ export async function sendCompletionNoticeOnce({ request, channel, chatId, persi
       const readbackText = JSON.parse(notice?.body?.content ?? "null")?.text;
       request.completionNoticeReadbackStatus = isOwnedMessage(notice, request, messageId) && notice.msg_type === "text" &&
         Array.isArray(mentions) && mentions.length === 1 && mentionId(mentions[0]) === request.completionNoticeRecipientOpenId &&
-        typeof readbackText === "string" && readbackText.includes(noticeBody(request)) && readbackText.includes(resultLink) &&
+        typeof readbackText === "string" && readbackText.trimEnd().endsWith(noticeBody(request)) &&
         (!isBodyReply(request) || notice.parent_id === request.messageId &&
           typeof resultMessage?.thread_id === "string" && notice.thread_id === resultMessage.thread_id) ? "verified" : "failed";
     } catch {
